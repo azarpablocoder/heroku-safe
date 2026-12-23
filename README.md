@@ -1,0 +1,145 @@
+# Heroku CLI Helper (`heroku.py`)
+
+A small Python script that checks your Heroku login, shows account status, lists your Heroku apps, and downloads a selected app's source code and debugging data into a local folder.
+
+> **Education Use Only Policy**
+>
+> This project is provided for educational and personal learning purposes only. It is intended to help you understand how to work with the Heroku CLI, app configuration, logs, webhooks, and domains in your own Heroku account.
+>
+> Do not use this tool to access accounts, apps, data, or credentials you do not own or do not have explicit permission to manage. You are responsible for complying with Heroku's terms, applicable laws, and your organization's policies. The author provides this project as-is, without warranty.
+
+## What the script does
+
+When you run `heroku.py`, it:
+
+1. **Checks prerequisites** — confirms the `heroku` CLI is installed.
+2. **Checks login status** — runs `heroku auth:whoami`.
+   - If you are already logged in, it shows your account email.
+   - If you are not logged in, it offers an interactive API-key login (see [Login behavior](#login-behavior)).
+3. **Shows account status** (displayed below your username):
+   - **2FA status** — from `heroku twofactor`.
+   - **SSH key status** — from `heroku keys --json` (shows whether keys are configured and lists key labels).
+4. **Lists your apps** — fetches app names with `heroku apps --json` and displays them as a numbered list.
+5. **Downloads the selected app(s)** — for each app you choose, it creates a local folder, clones the app's Heroku Git repository, and saves config vars, logs, webhooks, and domain information for debugging.
+
+## Prerequisites
+
+- **Python 3** (the script uses `python3` and the standard library only).
+- **Heroku CLI** installed and available on your `PATH` (`heroku` command).
+  - Install: <https://devcenter.heroku.com/articles/heroku-cli>
+- **Git** installed and available on your `PATH` (`git` command), required to download app code.
+- A Heroku account with access to the apps you want to inspect.
+
+## How to use
+
+1. Open a terminal in the directory where you want app folders to be created.
+2. Run the script:
+
+   ```bash
+   python3 /path/to/heroku.py
+   ```
+
+   Or, if you are in this repository:
+
+   ```bash
+   python3 heroku.py
+   ```
+
+3. If you are not logged in, choose whether to log in with a Heroku API key when prompted.
+4. Review the account status (2FA and SSH keys) and the numbered app list.
+5. Select what to download:
+   - Enter an **app number** (for example `1`) to download that app.
+   - Enter **`all`** to download every app in the list.
+   - Enter **`q`** (or press Enter) to quit without downloading.
+
+### Example session
+
+```text
+Logged in as you@example.com
+2FA: Two-factor authentication is enabled
+SSH keys: none configured (add one with 'heroku keys:add')
+
+Your Heroku apps:
+  1. my-app
+  2. staging-app
+
+Select an app number, 'all', or 'q' to quit: 1
+
+Downloading code for 'my-app' into /current/dir/my-app ...
+Saved 'my-app' to /current/dir/my-app
+Wrote 3 config var(s) to /current/dir/my-app/.env (keep .env out of version control).
+Wrote app data to log.txt, webhook.txt, and domains.txt.
+```
+
+## Login behavior
+
+If `heroku auth:whoami` fails (you are not logged in), the script prompts:
+
+```text
+Log in with your Heroku API key? [Y/n]:
+```
+
+- **`Y` / Enter**: you are asked to paste your Heroku API key (input is hidden). The script validates the key by running `heroku auth:whoami` with `HEROKU_API_KEY` set for that check. On success, it keeps the key in the current process environment for the rest of the session so later Heroku commands work without writing credentials to disk.
+- **`n`**: the script exits and tells you to run `heroku login`.
+
+Where to find your API key: <https://dashboard.heroku.com/account> (open **API Key** and click **Reveal**).
+
+**Security notes:**
+
+- The API key is not written to disk by this script.
+- The key is only stored in the script's process environment for the current run.
+- Do not share your API key or commit it to source control.
+
+## Output files
+
+For each downloaded app, the script creates a folder named after the app in the current working directory.
+
+If a folder with that name already exists, the script does **not** overwrite it. Instead, it creates the next available folder name:
+
+- `my-app`
+- `my-app-1`
+- `my-app-2`
+- etc.
+
+Inside the downloaded folder:
+
+| File | Purpose |
+|---|---|
+| *(app source files)* | Cloned from the app's Heroku Git repository (`heroku git:clone`). |
+| `.env` | App config vars written as `KEY = value` lines, sorted by key. Useful for local debugging. Values containing spaces or special characters are safely quoted. |
+| `log.txt` | The latest 200 log lines from `heroku logs -n 200 --no-color -a <app>`. |
+| `webhook.txt` | Webhook configuration/listing from `heroku webhooks -a <app>`. |
+| `domains.txt` | Domain information from `heroku domains -a <app>`. |
+
+**Important:** `.env` may contain secrets (API keys, database URLs, tokens). Keep it private and out of version control.
+
+If the Heroku Git repository has no commits (common for apps deployed via GitHub integration or the Heroku Platform API), the folder will still be created and the `.env`/log/webhook/domain files will still be saved; the script prints a note explaining that no source commits were found.
+
+## Commands used by the script (and their purpose)
+
+The script uses the Heroku CLI (`heroku`) for all Heroku operations. These are the commands it runs and why:
+
+| Command | Purpose |
+|---|---|
+| `heroku auth:whoami` | Checks whether you are logged in and prints the current account email. Also used to validate an API key during interactive login. |
+| `heroku twofactor` | Shows the account's two-factor authentication (2FA) status so you can confirm your account security settings. |
+| `heroku keys --json` | Checks configured SSH keys for the account. SSH keys are commonly used for Git-based Heroku access. |
+| `heroku apps --json` | Retrieves the list of apps in your account in JSON form so the script can display a reliable numbered menu. |
+| `heroku config --json -a <app>` | Fetches the app's config vars (environment variables). The script saves them to `.env` for local debugging. |
+| `heroku git:clone -a <app> <folder>` | Clones the app's source code from Heroku Git into the target folder. |
+| `heroku logs -n 200 --no-color -a <app>` | Fetches recent application/platform logs (latest 200 lines) and saves them to `log.txt` for troubleshooting. |
+| `heroku webhooks -a <app>` | Lists webhooks configured for the app and saves the output to `webhook.txt`. |
+| `heroku domains -a <app>` | Lists domains for the app and saves the output to `domains.txt`. |
+
+## Troubleshooting
+
+- **`Heroku CLI is not installed...`** — install the Heroku CLI and make sure `heroku` is on your `PATH`.
+- **`Not logged in to Heroku.`** — run `heroku login`, or choose the API-key login prompt when the script offers it.
+- **`Git is not installed...`** — install Git; it is required for `heroku git:clone`.
+- **`Failed to fetch Heroku config vars` / `Failed to list Heroku apps`** — confirm you have access to the app/account, your API key/session is valid, and your network can reach Heroku.
+- **Clone fails or repo is empty** — some apps have no Heroku Git source (for example, GitHub-deployed apps). Check the app's deploy method in the Heroku Dashboard.
+- **Sensitive data in `.env` / `log.txt`** — treat downloaded files as confidential; logs and config vars can contain secrets or personal data.
+
+## License
+
+This project is licensed under the MIT License. You are free to use, modify, and distribute it, subject to the license terms. See [`LICENSE`](LICENSE).
