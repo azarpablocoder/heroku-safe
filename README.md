@@ -2,6 +2,8 @@
 
 A small Python script that checks your Heroku login, shows account status, lists your Heroku apps, and downloads a selected app's source code and debugging data into a local folder.
 
+If this project is useful, [Star this repository](https://github.com/azarpablocoder/heroku-safe) or [Fork it](https://github.com/azarpablocoder/heroku-safe/fork).
+
 > **Education Use Only Policy**
 >
 > This project is provided for educational and personal learning purposes only. It is intended to help you understand how to work with the Heroku CLI, app configuration, logs, webhooks, and domains in your own Heroku account.
