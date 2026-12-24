@@ -10,6 +10,35 @@ If this project is useful, [Star this repository](https://github.com/azarpabloco
 >
 > Do not use this tool to access accounts, apps, data, or credentials you do not own or do not have explicit permission to manage. You are responsible for complying with Heroku's terms, applicable laws, and your organization's policies. The author provides this project as-is, without warranty.
 
+## Disclaimer — Owner Is Not Responsible
+
+The repository owner, author, and contributors provide this project **strictly for educational use, "as is", without any warranty or guarantee of any kind**. By using, copying, modifying, or distributing this project, you accept full responsibility for your actions and their consequences.
+
+**The owner is not responsible for, and will not be liable for, any of the following:**
+
+- **Misuse or unauthorized access** — using this script against accounts, apps, repositories, logs, config vars, or credentials you do not own or do not have explicit written permission to access.
+- **Account or service consequences** — account suspension, removal, API key revocation, rate limiting, or loss of access caused by Heroku, Salesforce, GitHub, or any other provider.
+- **Data loss or exposure** — loss, corruption, deletion, leakage, or unauthorized disclosure of source code, `.env` files, API keys, tokens, database credentials, logs, or any other downloaded data, whether on your local machine or elsewhere.
+- **Security of your environment** — malware, misconfiguration, weak passwords, exposed secrets, or compromised local/system security related to how you run or store this tool and its outputs.
+- **Third-party changes or failures** — changes to the Heroku CLI, Heroku API, Git hosting, buildpacks, webhooks, domains, or network outages that cause commands to fail or behave differently than documented.
+- **Legal or policy violations** — claims, fines, penalties, or damages arising from violations of Heroku's Terms of Service, Salesforce policies, GitHub policies, your employer's/organization's rules, or any applicable local, national, or international law.
+- **Indirect or consequential damages** — lost profits, business interruption, downtime, reputational harm, or any direct, indirect, incidental, special, exemplary, or punitive damages, even if the owner was advised of the possibility of such damages.
+- **Forks and modified copies** — anything done by third parties who fork, edit, or redistribute this code; the owner does not control, endorse, or maintain those copies.
+
+**Your responsibilities when using this project:**
+
+1. Use it only for learning and for apps/accounts you own or are explicitly authorized to manage.
+2. Keep your Heroku API key, `.env`, `log.txt`, `webhook.txt`, and `domains.txt` private; never commit or share them.
+3. Delete downloaded sensitive files when they are no longer needed.
+4. Comply with all applicable provider terms and laws, and stop using the tool if your provider or organization prohibits it.
+5. Review and verify any modified or forked version before running it — you are responsible for your own modifications.
+
+**Additional notes:**
+
+- There is **no obligation** for the owner to provide support, bug fixes, updates, security patches, or maintenance.
+- This project is **unofficial** and is not affiliated with, endorsed by, or sponsored by Heroku or Salesforce. "Heroku" is a trademark of Salesforce, Inc.
+- The warranty and liability disclaimers in the [`LICENSE`](LICENSE) (MIT License) also apply; this section explains them in plain language and does not add any warranty or liability on the owner.
+
 ## What the script does
 
 When you run `heroku.py`, it:
