@@ -39,6 +39,33 @@ The repository owner, author, and contributors provide this project **strictly f
 - This project is **unofficial** and is not affiliated with, endorsed by, or sponsored by Heroku or Salesforce. "Heroku" is a trademark of Salesforce, Inc.
 - The warranty and liability disclaimers in the [`LICENSE`](LICENSE) (MIT License) also apply; this section explains them in plain language and does not add any warranty or liability on the owner.
 
+## How to secure / recover your Heroku account from a hacker
+
+If you suspect your Heroku account was accessed by someone else, act quickly and treat **all** credentials the account could see as compromised. Do these steps from a trusted device and network:
+
+### Immediate account cleanup
+
+1. **Delete all User API Authorizations from the Dashboard** — open [Account Settings](https://dashboard.heroku.com/account) → **Authorizations**, and revoke every entry you don't recognize (ideally revoke all of them and re-create only what you need). If you are a team admin, also check **Team Authorizations** on the team's **Settings** tab.
+2. **Check if unknown 2FA / MFA authentication methods were added** — in Account Settings, open **Manage Multi-Factor Authentication**. Verify every authenticator app, security key, recovery code, or phone/SMS number; **remove any method you do not recognize** and add your own trusted methods.
+3. **Change both your email and password immediately, at least 4–5 times at intervals** (for example, every few hours or once per day for several days). Repeating the change helps invalidate stale sessions, tokens, and any credentials the attacker may have captured. Use a strong, unique password from a password manager.
+4. **Regenerate your personal API key** in Account Settings → **API Key → Regenerate**, and clear stale local CLI credentials (`HEROKU_NETRC_WRITE=true heroku logout`, or remove the `heroku-cli` keychain entry / `~/.netrc` lines for `api.heroku.com` and `git.heroku.com`).
+5. **Destroy all active OAuth sessions** (`heroku sessions`, then `heroku sessions:destroy <id>` for each session) and revoke any remaining authorizations (`heroku authorizations:revoke <id>`). There is no single bulk "revoke everything" API — each ID must be removed individually, and none of these steps alone guarantees full safety.
+6. **After taking back the account, do not start adding apps immediately** — wait **at least 2–3 days** before creating apps, deploying code, or adding integrations, while monitoring for renewed unauthorized activity.
+
+### Also check and rotate these (often missed)
+
+- **Rotate app secrets:** assume every config var the account could read is compromised — `DATABASE_URL`, API keys, tokens, signing keys, webhook secrets, OAuth client secrets. Rotate database credentials (`heroku pg:credentials:rotate`) and any add-on credentials.
+- **Inspect apps, collaborators, and access:** check `heroku apps`, `heroku access -a <app>` / `heroku members`, and remove unknown collaborators or team members. Look for apps you did not create.
+- **Inspect SSH keys:** run `heroku keys`; remove any unknown key with `heroku keys:remove`.
+- **Inspect webhooks and domains:** run `heroku webhooks -a <app>` and `heroku domains -a <app>`; delete unknown webhooks or domains that could exfiltrate data or redirect traffic.
+- **Inspect deploys, builds, and dynos:** check `heroku releases -a <app>`, `heroku builds -a <app>`, and `heroku ps -a <app>` for unauthorized releases, buildpacks, or running processes.
+- **Check connected GitHub repos / CI / pipelines:** remove unknown GitHub integrations, deploy keys, pipelines, review apps, and secrets in CI systems that had Heroku access.
+- **Review activity and billing:** check Dashboard activity/audit logs (Enterprise accounts have Audit Logs), `/account` `last_login`, recent invoices, payment methods, and usage spikes. Remove unknown credit cards and consider setting spending limits or contacting Heroku/Salesforce support to freeze billing.
+- **Enable strong MFA everywhere:** register multiple trusted verification methods (authenticator app + security key, with recovery codes stored offline); avoid SMS if possible. Use MFA on your email account too — email takeover can reset Heroku access.
+- **Clean up downloaded debugging files:** this script's `.env`, `accounts.txt`, `log.txt`, `webhook.txt`, `domains.txt`, and `slug.tar.gz` can contain secrets and live tokens. Keep them private, never commit or share them, and delete them when done.
+
+> **Important:** All of these methods are precautions, **not a guarantee of full safety**. A determined attacker with access to your email, device, or recovery codes may still regain entry. If you cannot recover the account or see ongoing unauthorized activity, contact Heroku/Salesforce Support immediately.
+
 ## What the script does
 
 When you run `heroku.py`, it:
@@ -141,8 +168,10 @@ Inside the downloaded folder:
 | `log.txt` | The latest 200 log lines from `heroku logs -n 200 --no-color -a <app>`. |
 | `webhook.txt` | Webhook configuration/listing from `heroku webhooks -a <app>`. |
 | `domains.txt` | Domain information from `heroku domains -a <app>`. |
+| `accounts.txt` | Full, unredacted account details: 2FA status, SSH keys, and complete Platform API responses from `GET /account`, `GET /oauth/sessions`, and `GET /oauth/authorizations` — including live access/refresh token values. |
+| `slug.tar.gz` | Downloadable tarball of the latest release's compiled slug (`GET /apps/<app>/releases` → `GET /apps/<app>/slugs/<slug_id>` → `blob.url`). This is the deployed snapshot that actually runs, including dependencies/build output; it has no Git history. Extract with `tar xzf slug.tar.gz`. |
 
-**Important:** `.env` may contain secrets (API keys, database URLs, tokens). Keep it private and out of version control.
+**Important:** `.env` may contain secrets (API keys, database URLs, tokens), and `accounts.txt` contains personal account details **plus live access/refresh tokens** with full account access. Keep both strictly private, never commit or share them, and delete them when no longer needed.
 
 If the Heroku Git repository has no commits (common for apps deployed via GitHub integration or the Heroku Platform API), the folder will still be created and the `.env`/log/webhook/domain files will still be saved; the script prints a note explaining that no source commits were found.
 
@@ -161,6 +190,10 @@ The script uses the Heroku CLI (`heroku`) for all Heroku operations. These are t
 | `heroku logs -n 200 --no-color -a <app>` | Fetches recent application/platform logs (latest 200 lines) and saves them to `log.txt` for troubleshooting. |
 | `heroku webhooks -a <app>` | Lists webhooks configured for the app and saves the output to `webhook.txt`. |
 | `heroku domains -a <app>` | Lists domains for the app and saves the output to `domains.txt`. |
+| `heroku auth:token` | Gets the current CLI API token for direct Platform API calls (overridden by `HEROKU_API_KEY` if set during API-key login). |
+| `GET /account` | Fetches full Heroku account details for `accounts.txt`. |
+| `GET /oauth/sessions`, `GET /oauth/authorizations` | Lists active login sessions and active API authorizations (including full token values) in `accounts.txt`. |
+| `GET /apps/<app>/releases`, `GET /apps/<app>/slugs/<slug_id>` | Finds the newest release with a slug and gets its signed `blob.url` to download `slug.tar.gz`. |
 
 ## Troubleshooting
 

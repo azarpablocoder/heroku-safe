@@ -7,9 +7,13 @@ import os
 import shutil
 import subprocess
 import sys
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 LOG_LINES = 200
+HEROKU_API_URL = "https://api.heroku.com"
+API_ACCEPT = "application/vnd.heroku+json; version=3"
 
 
 def run_heroku(*args):
@@ -52,6 +56,120 @@ def get_config_vars(app_name):
     return config
 
 
+def get_api_token():
+    """Return the active Heroku API token (env override or current CLI token)."""
+    env_token = os.environ.get("HEROKU_API_KEY", "").strip()
+    if env_token:
+        return env_token
+
+    result = run_heroku("auth:token")
+    if result.returncode == 0 and result.stdout.strip():
+        return result.stdout.strip().splitlines()[-1].strip()
+    return None
+
+
+def heroku_api_get(path, token):
+    """GET a JSON resource from the Heroku Platform API."""
+    request = urllib.request.Request(
+        f"{HEROKU_API_URL}{path}",
+        headers={"Accept": API_ACCEPT, "Authorization": f"Bearer {token}"},
+    )
+    with urllib.request.urlopen(request, timeout=30) as response:
+        return json.loads(response.read().decode("utf-8"))
+
+
+def write_account_details(target, token):
+    """Write full account details and active auth/session info to <target>/accounts.txt."""
+    lines = ["Heroku Account Details", "======================", ""]
+
+    twofactor = run_heroku("twofactor")
+    lines.append(f"2FA status: {twofactor.stdout.strip() or twofactor.stderr.strip() or 'unknown'}")
+
+    keys = run_heroku("keys", "--json")
+    try:
+        key_list = json.loads(keys.stdout) if keys.returncode == 0 else None
+    except json.JSONDecodeError:
+        key_list = None
+    if isinstance(key_list, list):
+        lines.append(f"SSH keys: {len(key_list)} configured")
+        for key in key_list:
+            label = key.get("comment") or key.get("email") or key.get("fingerprint", "unknown")
+            lines.append(f"  - {label}")
+    else:
+        lines.append(f"SSH keys: {keys.stderr.strip() or 'could not check'}")
+
+    if isinstance(key_list, list):
+        lines.extend(["", "Full SSH keys response:", json.dumps(key_list, indent=2, sort_keys=True)])
+
+    if token:
+        try:
+            sessions = heroku_api_get("/oauth/sessions", token)
+            lines.append(f"Active OAuth sessions: {len(sessions) if isinstance(sessions, list) else 'unknown'}")
+            lines.extend(["", "Full /oauth/sessions API response:", json.dumps(sessions, indent=2, sort_keys=True)])
+        except (urllib.error.URLError, OSError, ValueError) as exc:
+            lines.append(f"Active OAuth sessions: unavailable ({exc})")
+
+        try:
+            authorizations = heroku_api_get("/oauth/authorizations", token)
+            lines.append(
+                f"Active API authorizations (tokens): {len(authorizations) if isinstance(authorizations, list) else 'unknown'}"
+            )
+            lines.extend([
+                "",
+                "Full /oauth/authorizations API response:",
+                json.dumps(authorizations, indent=2, sort_keys=True),
+            ])
+        except (urllib.error.URLError, OSError, ValueError) as exc:
+            lines.append(f"Active API authorizations: unavailable ({exc})")
+
+        try:
+            account = heroku_api_get("/account", token)
+            lines.extend(["", "Full /account API response:", json.dumps(account, indent=2, sort_keys=True)])
+        except (urllib.error.URLError, OSError, ValueError) as exc:
+            lines.append(f"Full /account API response: unavailable ({exc})")
+    else:
+        lines.append("API account details: unavailable (no API token)")
+
+    path = target / "accounts.txt"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
+
+
+def download_slug(target, app_name, token):
+    """Download the latest release's slug tarball into <target>/slug.tar.gz."""
+    if not token:
+        print("Warning: no API token available; skipping slug backup.", file=sys.stderr)
+        return False
+
+    try:
+        releases = heroku_api_get(f"/apps/{app_name}/releases", token)
+        if not isinstance(releases, list) or not releases:
+            print("Warning: no releases found; skipping slug backup.", file=sys.stderr)
+            return False
+
+        # The Platform API returns releases oldest-first; pick the newest one with a slug.
+        latest = next((r for r in reversed(releases) if (r.get("slug") or {}).get("id")), None)
+        if latest is None:
+            print("Warning: no release with a slug found; skipping slug backup.", file=sys.stderr)
+            return False
+        slug_id = latest["slug"]["id"]
+
+        slug = heroku_api_get(f"/apps/{app_name}/slugs/{slug_id}", token)
+        blob_url = (slug.get("blob") or {}).get("url")
+        if not blob_url:
+            print("Warning: slug has no download URL; skipping slug backup.", file=sys.stderr)
+            return False
+
+        slug_path = target / "slug.tar.gz"
+        with urllib.request.urlopen(blob_url, timeout=300) as response, slug_path.open("wb") as out:
+            shutil.copyfileobj(response, out)
+        print(f"Wrote slug backup to {slug_path.name} (release v{latest.get('version')}, slug {slug_id}).")
+        return True
+    except (urllib.error.URLError, OSError, ValueError) as exc:
+        print(f"Warning: could not download slug backup: {exc}", file=sys.stderr)
+        return False
+
+
 def print_account_status():
     """Display 2FA and SSH key status below the logged-in username."""
     twofactor = run_heroku("twofactor")
@@ -88,8 +206,6 @@ def format_env_value(value):
     if not value or any(char in value for char in ' \t\n\r"\'#\\$'):
         return "'" + value.replace("'", "'\"'\"'") + "'"
     return value
-
-
 def write_env_file(target, config_vars):
     """Write config vars as 'key = value' lines into <target>/.env."""
     env_path = target / ".env"
@@ -178,16 +294,20 @@ def download_app(app_name):
         return result.returncode
 
     repo_has_files = any(item.name != ".git" for item in target.iterdir())
+    token = get_api_token()
     env_path = write_env_file(target, config_vars)
     log_path = save_app_output(
         target, "log.txt", "logs", "-n", str(LOG_LINES), "--no-color", "-a", app_name
     )
     webhook_path = save_app_output(target, "webhook.txt", "webhooks", "-a", app_name)
     domains_path = save_app_output(target, "domains.txt", "domains", "-a", app_name)
+    accounts_path = write_account_details(target, token)
+    download_slug(target, app_name, token)
 
     print(f"Saved '{app_name}' to {target}")
-    print(f"Wrote {len(config_vars)} config var(s) to {env_path} (keep .env out of version control).")
-    print(f"Wrote app data to {log_path.name}, {webhook_path.name}, and {domains_path.name}.")
+    print(f"Wrote {len(config_vars)} config var(s) to {env_path.name} (keep .env out of version control).")
+    print(f"Wrote app data to {log_path.name}, {webhook_path.name}, {domains_path.name}, "
+          f"and {accounts_path.name} (keep accounts.txt private).")
     if not repo_has_files:
         print("Note: this app's Heroku Git repo has no commits (it may be deployed via GitHub or the Platform API).")
     return 0
