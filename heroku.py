@@ -206,6 +206,7 @@ def format_env_value(value):
     if not value or any(char in value for char in ' \t\n\r"\'#\\$'):
         return "'" + value.replace("'", "'\"'\"'") + "'"
     return value
+    
 def write_env_file(target, config_vars):
     """Write config vars as 'key = value' lines into <target>/.env."""
     env_path = target / ".env"
