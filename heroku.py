@@ -1,5 +1,38 @@
 #!/usr/bin/env python3
-"""Check Heroku login, show account status, and download selected apps' data."""
+"""Heroku CLI Helper.
+
+Check Heroku login, show account status, and download selected apps' source
+code and debugging data into a local folder.
+
+Copyright (c) 2026 Azar Pablo
+SPDX-License-Identifier: MIT
+License: MIT License. See the LICENSE file in this repository for details.
+
+Educational use only
+--------------------
+This tool is provided for educational and personal learning purposes only. Use
+it only with Heroku accounts and apps you own or are explicitly authorized to
+manage. Do not use it to access accounts, apps, data, or credentials without
+permission. You are responsible for complying with Heroku/Salesforce terms,
+applicable laws, and your organization's policies.
+
+Disclaimer / No warranty
+------------------------
+THIS SOFTWARE AND SCRIPT ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED. The author and contributors are not responsible for any
+misuse, unauthorized access, data loss or exposure, account/service
+consequences, security issues, third-party changes/failures, legal or policy
+violations, or any direct/indirect damages arising from use of this project.
+You are solely responsible for how you use it and for protecting any downloaded
+credentials or data (including .env, accounts.txt, logs, tokens, and slugs).
+
+Unofficial project
+------------------
+This project is not affiliated with, endorsed by, or sponsored by Heroku or
+Salesforce. "Heroku" is a trademark of Salesforce, Inc.
+
+Repository: https://github.com/azarpablocoder/heroku-safe
+"""
 
 import getpass
 import json
